@@ -1,0 +1,140 @@
+# =============================================================================
+# ManuscriptLens AI — Git Ignore Rules
+# =============================================================================
+
+# Python bytecode, compiled extensions & packaging artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments & local interpreter state
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.conda/
+.python-version
+
+# Secrets, environment files & local credentials
+.env
+.env.*
+.env.local
+.env.*.local
+*.env
+!.env.example
+.streamlit/secrets.toml
+secrets.toml
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+credentials.json
+service_account*.json
+*secrets*.json
+*secrets*.yaml
+*secrets*.yml
+token.json
+
+# IDE & editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-workspace
+*.sublime-project
+.project
+.pydevproject
+
+# OS-generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+Icon?
+
+# Testing, type-checking, linting & coverage caches
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+nosetests.xml
+coverage.xml
+
+# Logs & temporary files
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+
+# Caches, ML model weights & vector store artifacts
+.cache/
+.huggingface/
+.easyocr/
+huggingface_cache/
+models/
+model_weights/
+checkpoints/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+*.h5
+*.gguf
+*.faiss
+*.index
+*.pkl
+*.pickle
+*.joblib
+*.npy
+*.npz
+
+# Local uploads, generated outputs & private manuscript data
+# (Sample synthetic text in sample_data/sample_manuscript.txt remains tracked.)
+uploads/
+outputs/
+user_uploads/
+manuscripts/
+private_data/
+extracted_text/
+data/raw/
+data/processed/
+data/private/
+*.pdf
+*.tif
+*.tiff
+!docs/**/*.pdf
