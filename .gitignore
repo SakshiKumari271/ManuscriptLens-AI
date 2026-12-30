@@ -138,3 +138,11 @@ data/private/
 *.tif
 *.tiff
 !docs/**/*.pdf
+
+# Node.js / Next.js / Vercel frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env*.local
+.vercel/
+

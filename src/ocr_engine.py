@@ -20,10 +20,14 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class OCRBlock:
-    """Single detected text region returned by EasyOCR."""
+    """Single detected text region returned by EasyOCR.
+
+    ``confidence`` is ``None`` when EasyOCR does not supply a confidence score
+    (for example, in ``paragraph=True`` mode returning 2-tuples).
+    """
 
     text: str
-    confidence: float
+    confidence: Optional[float]
     bbox: List[List[int]]
 
 
@@ -34,7 +38,7 @@ class OCRResult:
     success: bool
     text: str = ""
     blocks: List[OCRBlock] = field(default_factory=list)
-    mean_confidence: float = 0.0
+    mean_confidence: Optional[float] = None
     languages: Tuple[str, ...] = ("hi",)
     error_message: str = ""
 
@@ -98,7 +102,7 @@ class OCREngine:
                 error_message=(
                     f"Could not load EasyOCR ({type(exc).__name__}): {exc}. "
                     "On first run, EasyOCR requires internet access to download Hindi model weights. "
-                    "You can also load sample manuscript text in the OCR Results or Chat tabs to test RAG immediately."
+                    "You can also load sample manuscript text in OCR & Extraction or Knowledge Assistant to test RAG immediately."
                 ),
             )
 
@@ -121,37 +125,52 @@ class OCREngine:
         confidences: List[float] = []
 
         for item in raw_results:
+            conf: Optional[float]
             if paragraph and len(item) == 2:
                 bbox_raw, text = item
-                conf = 1.0
+                # EasyOCR paragraph mode omits confidence scores; never fabricate 100%.
+                conf = None
             elif len(item) >= 3:
-                bbox_raw, text, conf = item[0], item[1], float(item[2])
+                bbox_raw, text, conf_raw = item[0], item[1], item[2]
+                conf = float(conf_raw) if conf_raw is not None else None
             else:
                 continue
 
             cleaned = str(text).strip()
-            if not cleaned or conf < min_confidence:
+            if not cleaned:
+                continue
+            if conf is not None and conf < min_confidence:
                 continue
 
             bbox = [[int(round(pt[0])), int(round(pt[1]))] for pt in bbox_raw]
-            blocks.append(OCRBlock(text=cleaned, confidence=round(conf, 3), bbox=bbox))
+            blocks.append(
+                OCRBlock(
+                    text=cleaned,
+                    confidence=round(conf, 3) if conf is not None else None,
+                    bbox=bbox,
+                )
+            )
             lines.append(cleaned)
-            confidences.append(conf)
+            if conf is not None:
+                confidences.append(conf)
 
         joined_text = "\n".join(lines).strip()
-        mean_conf = float(np.mean(confidences)) if confidences else 0.0
+        mean_conf: Optional[float] = round(float(np.mean(confidences)), 3) if confidences else None
 
         return OCRResult(
             success=True,
             text=joined_text,
             blocks=blocks,
-            mean_confidence=round(mean_conf, 3),
+            mean_confidence=mean_conf,
             languages=self.languages,
         )
 
 
 def draw_ocr_boxes(image_rgb: np.ndarray, blocks: Sequence[OCRBlock]) -> np.ndarray:
-    """Return a copy of ``image_rgb`` with crisp navy/red bounding boxes around OCR detections."""
+    """Return a copy of ``image_rgb`` with crisp bounding boxes around OCR detections.
+
+    Colors: navy ``>= 0.50``, muted crimson ``< 0.50``, neutral slate when confidence is unavailable.
+    """
     canvas = image_rgb.copy()
     if canvas.ndim == 2:
         canvas = cv2.cvtColor(canvas, cv2.COLOR_GRAY2RGB)
@@ -160,8 +179,12 @@ def draw_ocr_boxes(image_rgb: np.ndarray, blocks: Sequence[OCRBlock]) -> np.ndar
         if len(block.bbox) < 4:
             continue
         pts = np.array(block.bbox, dtype=np.int32).reshape((-1, 1, 2))
-        # Primary navy for >= 0.50 confidence, muted crimson for lower confidence
-        color = (23, 43, 77) if block.confidence >= 0.5 else (196, 77, 77)
+        if block.confidence is None:
+            color = (104, 115, 134)
+        elif block.confidence >= 0.5:
+            color = (23, 43, 77)
+        else:
+            color = (196, 77, 77)
         cv2.polylines(canvas, [pts], isClosed=True, color=color, thickness=2)
 
     return canvas

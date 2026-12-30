@@ -302,10 +302,8 @@ class ManuscriptRAGPipeline:
                 count = text.lower().count(needle_lower)
                 # Score reflects occurrence count capped cleanly for display transparency.
                 hits.append(self._to_retrieved_chunk(idx, float(min(count, 99))))
-                if len(hits) >= max_hits:
-                    break
         hits.sort(key=lambda c: c.score, reverse=True)
-        return hits
+        return hits[:max_hits]
 
     def get_all_chunks(self, document_filter: Optional[str] = None) -> List[RetrievedChunk]:
         """Return every indexed chunk (optionally filtered to one document)."""

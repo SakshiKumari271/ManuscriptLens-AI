@@ -892,7 +892,7 @@ def _render_ocr_extraction_page(config: AppConfig) -> None:
                     annotated = draw_ocr_boxes(base_rgb, last_ocr.blocks)
                     st.image(
                         annotated,
-                        caption="Navy: confidence ≥ 0.50 · Red: confidence < 0.50",
+                        caption="Navy: conf ≥ 0.50 · Red: conf < 0.50 · Slate: conf N/A (paragraph mode)",
                         width="stretch",
                     )
 
@@ -981,6 +981,11 @@ def _render_ocr_extraction_page(config: AppConfig) -> None:
 
         # Render OCR confidence metrics ONLY when real EasyOCR output exists.
         if last_ocr is not None and last_ocr.success and last_ocr.blocks:
+            mean_conf_display = (
+                f"{last_ocr.mean_confidence:.1%}"
+                if last_ocr.mean_confidence is not None
+                else "N/A"
+            )
             st.markdown(
                 f"""
                 <div class="ml-stats-bar" style="margin-top:0; margin-bottom:0.7rem;">
@@ -990,7 +995,7 @@ def _render_ocr_extraction_page(config: AppConfig) -> None:
                     </div>
                     <div class="ml-stat-item">
                         <span class="ml-stat-label">Mean Confidence</span>
-                        <span class="ml-stat-value">{last_ocr.mean_confidence:.1%}</span>
+                        <span class="ml-stat-value">{mean_conf_display}</span>
                     </div>
                     <div class="ml-stat-item">
                         <span class="ml-stat-label">Languages</span>
@@ -1000,6 +1005,8 @@ def _render_ocr_extraction_page(config: AppConfig) -> None:
                 """,
                 unsafe_allow_html=True,
             )
+            if last_ocr.mean_confidence is None:
+                st.caption("Confidence scores are not returned by EasyOCR in paragraph mode.")
 
         editor_key = f"ocr_text_editor_{st.session_state['editor_version']}"
         edited_text = st.text_area(
@@ -1054,7 +1061,11 @@ def _render_ocr_extraction_page(config: AppConfig) -> None:
             with st.expander(f"OCR Region Breakdown ({len(last_ocr.blocks)} detections)", expanded=False):
                 st.dataframe(
                     [
-                        {"#": i + 1, "Text": b.text, "Confidence": round(b.confidence, 3)}
+                        {
+                            "#": i + 1,
+                            "Text": b.text,
+                            "Confidence": round(b.confidence, 3) if b.confidence is not None else "N/A",
+                        }
                         for i, b in enumerate(last_ocr.blocks)
                     ],
                     width="stretch",

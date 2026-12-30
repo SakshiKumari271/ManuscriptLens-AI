@@ -15,6 +15,7 @@ from src.config import AppConfig
 from src.document_loader import (
     clean_manuscript_text,
     document_from_text,
+    load_pdf_document,
     load_txt_document,
 )
 from src.evaluation import evaluate_ocr_output, levenshtein_distance
@@ -110,10 +111,110 @@ def test_draw_ocr_boxes():
     blocks = [
         OCRBlock(text="नमस्ते", confidence=0.85, bbox=[[10, 10], [80, 10], [80, 40], [10, 40]]),
         OCRBlock(text="अस्पष्ट", confidence=0.30, bbox=[[10, 50], [80, 50], [80, 80], [10, 80]]),
+        OCRBlock(text="अनुच्छेद", confidence=None, bbox=[[10, 82], [80, 82], [80, 96], [10, 96]]),
     ]
     annotated = draw_ocr_boxes(img, blocks)
     assert annotated.shape == img.shape
     assert annotated.sum() > 0
+
+
+def test_ocr_paragraph_mode_never_fabricates_confidence():
+    class _FakeParagraphReader:
+        def readtext(self, image, detail=1, paragraph=False):
+            assert paragraph is True
+            return [
+                ([[5, 5], [90, 5], [90, 30], [5, 30]], "पहला अनुच्छेद"),
+                ([[5, 40], [90, 40], [90, 70], [5, 70]], "दूसरा अनुच्छेद"),
+            ]
+
+    engine = OCREngine(languages=("hi",), use_gpu=False)
+    engine._reader = _FakeParagraphReader()
+    dummy_img = np.full((80, 100), 255, dtype=np.uint8)
+
+    result = engine.extract_text(dummy_img, min_confidence=0.5, paragraph=True)
+    assert result.success is True
+    assert len(result.blocks) == 2
+    assert all(b.confidence is None for b in result.blocks)
+    assert result.mean_confidence is None
+    assert "पहला अनुच्छेद" in result.text
+
+
+def test_ocr_standard_mode_confidence_filtering_and_error_handling():
+    class _FakeStandardReader:
+        def readtext(self, image, detail=1, paragraph=False):
+            return [
+                ([[0, 0], [50, 0], [50, 20], [0, 20]], "उच्च", 0.8),
+                ([[0, 25], [50, 25], [50, 45], [0, 45]], "निम्न", 0.1),
+                ([[0, 50], [50, 50], [50, 70], [0, 70]], "मध्यम", 0.6),
+            ]
+
+    engine = OCREngine(languages=("hi",), use_gpu=False)
+    engine._reader = _FakeStandardReader()
+    dummy_img = np.full((80, 100), 255, dtype=np.uint8)
+
+    result = engine.extract_text(dummy_img, min_confidence=0.5, paragraph=False)
+    assert result.success is True
+    assert [b.text for b in result.blocks] == ["उच्च", "मध्यम"]
+    assert result.mean_confidence == pytest.approx(0.7, abs=1e-3)
+
+    class _FailingReader:
+        def readtext(self, image, detail=1, paragraph=False):
+            raise RuntimeError("simulated reader failure")
+
+    engine._reader = _FailingReader()
+    err_res = engine.extract_text(dummy_img)
+    assert err_res.success is False
+    assert "simulated reader failure" in err_res.error_message
+
+
+def test_pdf_loader_preserves_page_metadata_in_rag():
+    fpdf = pytest.importorskip("fpdf")
+    pytest.importorskip("faiss")
+
+    pdf = fpdf.FPDF()
+    pdf.add_page()
+    pdf.set_font("Arial", size=12)
+    pdf.cell(200, 10, txt="Ayurveda discusses tulsi on page one.", ln=1)
+    pdf.add_page()
+    pdf.cell(200, 10, txt="Conservation advice appears on page two.", ln=1)
+    raw = pdf.output(dest="S").encode("latin-1")
+
+    doc = load_pdf_document("archive_test.pdf", raw)
+    assert doc.page_count == 2
+    assert doc.pages[0].page_number == 1
+    assert doc.pages[1].page_number == 2
+
+    def _ascii_embed(texts):
+        vocab = ["ayurveda", "tulsi", "conservation", "advice"]
+        rows = []
+        for t in texts:
+            low = t.lower()
+            v = np.array([float(low.count(w)) for w in vocab] + [1e-3], dtype=np.float32)
+            rows.append(v)
+        return np.vstack(rows)
+
+    rag = ManuscriptRAGPipeline(chunk_size=300, chunk_overlap=40, embed_fn=_ascii_embed)
+    rag.build_index_from_documents([doc])
+    hits = rag.retrieve("conservation advice", top_k=1, min_score=0.2)
+    assert len(hits) == 1
+    assert hits[0].document_name == "archive_test.pdf"
+    assert hits[0].page_number == 2
+    assert hits[0].source_type == "pdf"
+
+
+def test_search_terms_sorts_before_truncating():
+    pytest.importorskip("faiss")
+    docs = [
+        document_from_text("d1.txt", "तुलसी एक पौधा है।", page_number=1),
+        document_from_text("d2.txt", "अन्य पाठ।", page_number=1),
+        document_from_text("d3.txt", "तुलसी तुलसी तुलसी मुख्य उल्लेख।", page_number=1),
+    ]
+    rag = ManuscriptRAGPipeline(chunk_size=300, chunk_overlap=0, embed_fn=_deterministic_embedder)
+    rag.build_index_from_documents(docs)
+    top = rag.search_terms("तुलसी", max_hits=1)
+    assert len(top) == 1
+    assert top[0].document_name == "d3.txt"
+    assert top[0].score == 3.0
 
 
 def test_document_cleaning_and_txt_loader():

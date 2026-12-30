@@ -1,38 +1,22 @@
 # ManuscriptLens AI
 
-An intelligent manuscript research and document intelligence platform combining **OpenCV Computer Vision**, **EasyOCR (Hindi / Devanagari)**, **multi-document RAG (LangChain + Sentence Transformers + FAISS)**, **optional Groq LLM Q&A**, an **OCR Evaluation Lab (CER / WER)**, and a live **System Dashboard** in a clean, light-mode enterprise **Streamlit** interface.
+An intelligent manuscript research and document intelligence platform combining **OpenCV Computer Vision**, **EasyOCR (Hindi / Devanagari)**, **multi-document RAG (LangChain + Sentence Transformers + FAISS)**, **optional Groq LLM Q&A**, an **OCR Evaluation Lab (CER / WER)**, and a live **System Dashboard**.
 
 ---
 
-## Core Capabilities
+## Architecture (Vercel Frontend + Python ML Backend)
 
-1. **Document Workspace (Multi-Image Upload & OpenCV Preprocessing)**
-   - Upload single or multiple `JPG`, `JPEG`, or `PNG` manuscript scans (or load a synthetic demo scan).
-   - Grayscale conversion, Gaussian/Bilateral/Median/Non-Local Means denoising, CLAHE contrast enhancement, unsharp mask sharpening, adaptive thresholding (*Gaussian / Mean*), and auto-deskewing.
-   - Side-by-side Original vs. Processed comparison, denoiser method comparison (*Gaussian vs. Bilateral vs. CLAHE-only*), intermediate stage inspection, apply-to-all pages option, and PNG download.
+Why Vercel previously threw `PYTHON_ENTRYPOINT_NOT_FOUND`: Vercel's Python runtime expects an ASGI/WSGI `app` symbol in `app.py`, whereas the original `app.py` is a **Streamlit script** (which requires a persistent WebSocket server). In addition, `torch`, `easyocr`, `sentence-transformers`, `faiss-cpu`, and pretrained model weights exceed Vercel's serverless function size limits.
 
-2. **OCR & Extraction (EasyOCR — Devanagari / Hindi)**
-   - Modular lazy-loading EasyOCR engine with Hindi (`hi`) and optional English (`en`) support, plus batch extraction across multiple uploaded pages.
-   - Detected text region bounding-box visualization (`navy`: confidence ≥ 0.50, `red`: confidence < 0.50) and detection table.
-   - Editable Devanagari text area for manual correction, one-click clipboard copy, `.txt` download, and direct export into the Knowledge Base.
-   - Real OCR confidence statistics are displayed **only** when EasyOCR actually produces detections.
+The repository now supports **both** deployment modes while reusing the exact same `src/` ML modules:
 
-3. **Knowledge Assistant (Multi-Document RAG + Research Chat)**
-   - Supports **extracted OCR text**, **TXT upload**, **PDF upload** (page-by-page extraction with `pdfplumber` / `PyPDF2`), and built-in Devanagari sample texts.
-   - Pipeline: Document Loading → Unicode NFC Cleaning → LangChain `RecursiveCharacterTextSplitter` (Devanagari-aware separators `॥`, `।`) → Sentence Transformers Embeddings → FAISS (`IndexFlatIP` cosine similarity) → Grounded Retrieval.
-   - Preserves **document name**, **page number**, and **source type** metadata on every indexed passage and citation.
-   - Conversational follow-up Q&A, passage summarization, **English / Hindi / Bilingual** explanations, and exact **Sanskrit / Devanagari term search**.
-   - Strict grounding guardrails: refuses to fabricate information when source passages do not support an answer.
-   - Graceful fallback mode when `GROQ_API_KEY` is not set (retrieval and source attribution continue working).
+1. **Production Web App (Vercel + FastAPI)**
+   - **`frontend/` (Next.js 15 + TypeScript + Tailwind CSS)** — deployed on **Vercel** via root [vercel.json](vercel.json). Implements all 5 views with the light enterprise design (`#F7F8FA` / `#FFFFFF` / `#172B4D` / `#B58A52`).
+   - **`backend/main.py` (FastAPI + Uvicorn)** — wraps the existing `src/` modules directly (`Dockerfile` + `render.yaml` included) for hosting on **Render**, **Railway**, **Hugging Face Spaces**, or any Docker host.
+   - Communicates via HTTPS REST API with CORS configured via `ALLOWED_ORIGINS` and `NEXT_PUBLIC_API_URL`.
 
-4. **OCR Evaluation Lab**
-   - Compare manually verified ground-truth text against OCR output.
-   - Computes exact **Character Error Rate (CER)**, **Word Error Rate (WER)**, **character edit distance**, **word edit distance**, and exact match status.
-   - Displays a word-level operation chart (*Correct, Substitutions, Insertions, Deletions*) and color-coded alignment diff.
-
-5. **System Dashboard**
-   - Live status of EasyOCR, embedding model, FAISS index, Groq LLM connection, number of indexed documents, and number of processed pages.
-   - Active configuration summary, indexed document inventory table, and exact setup commands for any missing dependencies.
+2. **Local Streamlit App (Preserved Intact)**
+   - **`app.py`** remains untouched and runnable locally with `streamlit run app.py`.
 
 ---
 
@@ -40,86 +24,114 @@ An intelligent manuscript research and document intelligence platform combining 
 
 ```text
 ManuscriptLens-AI/
-├── .env.example                 # Optional Groq & model environment template
-├── .gitignore
-├── .streamlit/
-│   └── config.toml              # Light enterprise theme configuration
-├── app.py                       # 5-page Streamlit dashboard
-├── requirements.txt
-├── README.md
-├── sample_data/
-│   └── sample_manuscript.txt    # Built-in Devanagari/Hindi sample text
-├── src/
+├── vercel.json                  # Vercel Next.js build config (fixes PYTHON_ENTRYPOINT_NOT_FOUND)
+├── Dockerfile                   # Production container for FastAPI ML backend
+├── render.yaml                  # Ready-to-use Render deployment blueprint
+├── .env.example                 # Environment template (no hardcoded secrets)
+├── backend/
 │   ├── __init__.py
-│   ├── config.py                # Env-driven settings (no hardcoded keys)
-│   ├── document_loader.py       # TXT/PDF loaders, page metadata, Unicode cleaning
-│   ├── evaluation.py            # Exact Levenshtein CER, WER & word alignment
-│   ├── image_processor.py       # OpenCV preprocessing & synthetic demo generator
-│   ├── llm_service.py           # Groq client, follow-ups, term explanations, fallbacks
-│   ├── ocr_engine.py            # EasyOCR Hindi wrapper & bbox rendering
-│   ├── rag_pipeline.py          # Multi-doc metadata-aware LangChain + FAISS RAG
-│   ├── sample_texts.py          # Sample manuscripts & suggested test queries
-│   └── ui_styles.py             # Light enterprise CSS (#F7F8FA / #FFFFFF / #172B4D)
-└── tests/
-    └── test_pipeline.py         # Automated tests for all backend modules
+│   ├── main.py                  # FastAPI server reusing src/* directly
+│   └── requirements.txt         # Backend Python dependencies
+├── frontend/                    # Next.js 15 App Router frontend (Vercel)
+│   ├── package.json
+│   ├── next.config.mjs
+│   ├── tailwind.config.ts
+│   ├── .env.example
+│   └── src/
+│       ├── app/
+│       ├── components/          # All 5 workspace views + sidebar
+│       └── lib/                 # Typed API client & TypeScript types
+├── src/                         # Shared core Python ML/CV/OCR/RAG/LLM/Eval modules
+├── sample_data/                 # Synthetic Devanagari sample manuscript
+├── tests/
+│   ├── test_pipeline.py         # Core unit tests (16 tests)
+│   └── test_api.py              # FastAPI endpoint integration tests (6 tests)
+├── app.py                       # Original Streamlit dashboard (preserved)
+└── requirements.txt             # Full local dependencies (including Streamlit)
 ```
 
 ---
 
-## Setup & Installation
+## Local Development
 
-### 1. Create and Activate a Virtual Environment
+### Option A — Full-Stack (Next.js + FastAPI)
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-### 2. Install PyTorch (CPU) and Project Dependencies
+**1. Start the FastAPI backend:**
 
 ```powershell
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-*(For NVIDIA GPU acceleration, install the matching CUDA build of PyTorch from [pytorch.org](https://pytorch.org/get-started/locally/) and set `USE_GPU=true` in `.env`.)*
-
-### 3. Configure Groq API (Optional)
+**2. Configure and start the Next.js frontend:**
 
 ```powershell
-Copy-Item .env.example .env
+cd frontend
+Copy-Item .env.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
+npm install
+npm run dev
 ```
 
-Edit `.env` and set your key from [console.groq.com/keys](https://console.groq.com/keys):
+Open `http://localhost:3000`.
 
-```env
-GROQ_API_KEY=your_actual_key_here
-GROQ_MODEL=llama-3.3-70b-versatile
-EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
-USE_GPU=false
-```
-
-Never commit `.env` (already excluded by `.gitignore`).
-
-### 4. Run the Application
+### Option B — Local Streamlit Dashboard
 
 ```powershell
 streamlit run app.py
 ```
 
-### 5. Run Automated Tests
+---
+
+## Cloud Deployment Guide
+
+### 1. Deploy the FastAPI ML Backend (Render / Railway / Docker)
+
+- **Render:** Connect this GitHub repo → Render detects `render.yaml` / `Dockerfile` → set env vars:
+  - `GROQ_API_KEY` *(optional; without it, LLM runs in honest fallback mode)*
+  - `GROQ_MODEL=llama-3.3-70b-versatile`
+  - `EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
+  - `ALLOWED_ORIGINS=https://<your-vercel-domain>.vercel.app`
+- Copy the deployed backend HTTPS URL (e.g., `https://manuscriptlens-api.onrender.com`).
+
+### 2. Deploy the Next.js Frontend on Vercel
+
+1. Import `https://github.com/SakshiKumari271/ManuscriptLens-AI` in Vercel.
+2. Root `vercel.json` builds `frontend/` automatically with Next.js (avoiding `PYTHON_ENTRYPOINT_NOT_FOUND`).
+   *(If you prefer, you can also set **Root Directory** = `frontend` in Vercel Project Settings — Framework Preset: Next.js.)*
+3. Add Environment Variable in Vercel:
+   - `NEXT_PUBLIC_API_URL` = `https://<your-backend-url>`
+4. Deploy.
+
+---
+
+## Core Capabilities
+
+1. **Document Workspace:** Multi-image JPG/JPEG/PNG upload, OpenCV preprocessing (grayscale, Gaussian/Bilateral/Median/NLMeans denoising, CLAHE, unsharp sharpening, adaptive thresholding, deskew), 3-way denoiser comparison, intermediate stages, metrics, and PNG download.
+2. **OCR & Extraction:** EasyOCR (`hi` + optional `en`), bounding-box overlay, editable Devanagari text area, Copy / Download `.txt`, Add to Knowledge Base, and honest `N/A` confidence reporting in paragraph mode.
+3. **Knowledge Assistant:** TXT/PDF/OCR/sample document ingestion preserving document name and page metadata, Devanagari-aware LangChain chunking, Sentence Transformers + FAISS vector indexing, grounded follow-up Q&A, summarization, and exact Sanskrit/Devanagari term search.
+4. **OCR Evaluation Lab:** Exact Levenshtein CER, WER, character/word edit distance, operation breakdown bar chart, and color-coded word alignment diff.
+5. **System Dashboard:** Live backend API health, EasyOCR / Embeddings / FAISS / Groq statuses, indexed documents, processed pages, and active config.
+
+---
+
+## Automated Tests
 
 ```powershell
-pytest -v -s
+python -m pytest -v -s
 ```
 
 *(On Windows, `-s` avoids a stdout-capture handle conflict when loading FAISS's native DLL inside pytest.)*
 
+Latest audit run (Python `3.11.9`, Windows):
+- `tests/test_pipeline.py`: **16 passed, 0 failed** (CV, OCR paragraph-mode `None` confidence → `N/A`, PDF page metadata, FAISS RAG, term search ranking, CER/WER, Groq fallbacks).
+- `tests/test_api.py`: FastAPI endpoint integration tests (health, status, samples, demo image, CV processing + comparisons, KB upload, FAISS index/ask/refusal/summarize/term-search, CER/WER evaluation).
+
 ---
 
-## Limitations & Evaluation Notes
+## Limitations & Notes
 
-- **Historical handwritten Sanskrit OCR is NOT claimed:** EasyOCR's pretrained `hi` model targets **modern printed Devanagari**. Always benchmark against manually verified transcriptions in the **OCR Evaluation Lab** before trusting extracted text on degraded or handwritten folios.
-- **First-run weight downloads:** EasyOCR and Sentence Transformers require internet access the first time they download pretrained weights.
-- **Session-scoped vector store:** FAISS indexes reside in Streamlit session memory; rebuild the index after adding or editing documents.
-- **Image-only PDFs:** Scanned PDFs with no embedded text layer cannot be extracted directly via `pdfplumber`/`PyPDF2`; export pages as JPG/PNG and process them through **Document Workspace** → **OCR & Extraction**.
+- **Historical handwritten Sanskrit OCR is NOT claimed or benchmarked:** EasyOCR's pretrained `hi` model targets modern printed Devanagari. Validate scans against ground truth in **OCR Evaluation Lab**.
+- **Paragraph-mode OCR confidence:** When EasyOCR omits confidence scores in paragraph mode, both the API and UI report `null` / `N/A` rather than fabricating `100%`.
+- **Groq API fallback:** Without a valid `GROQ_API_KEY`, RAG retrieval and citations continue working in transparent fallback mode.
+- **Session-scoped FAISS store:** In-memory per `X-Session-Id` on the FastAPI backend (TTL 6 hours); restarting the backend clears in-memory indexes.
+- **First-run model downloads:** EasyOCR and Sentence Transformers download weights on first live use.
+- **Image-only PDFs:** Scanned PDFs with no text layer require exporting pages as JPG/PNG for OCR.
