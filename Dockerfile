@@ -14,11 +14,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install CPU PyTorch first to keep the container lightweight
-RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# Install CPU-only PyTorch wheels so the container stays lightweight
+RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
 COPY backend/requirements.txt ./backend/requirements.txt
-RUN pip install -r backend/requirements.txt
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt
 
 COPY src ./src
 COPY backend ./backend

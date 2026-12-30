@@ -47,14 +47,12 @@ from src.llm_service import ManuscriptLLMService, ResponseLanguage, check_groq_s
 from src.ocr_engine import (
     OCREngine,
     draw_ocr_boxes,
-    get_ocr_status,
     is_easyocr_available,
 )
 from src.rag_pipeline import (
     ManuscriptRAGPipeline,
     RetrievedChunk,
     SentenceTransformerEmbedder,
-    check_embedding_status,
     check_rag_dependencies,
 )
 from src.sample_texts import SAMPLE_QUESTIONS, load_sample_manuscripts
@@ -79,18 +77,21 @@ app = FastAPI(
 def _allowed_origins() -> List[str]:
     raw = os.getenv("ALLOWED_ORIGINS", "").strip()
     if raw:
-        return [o.strip() for o in raw.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
     return [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ]
 
 
+_origins = _allowed_origins()
+_allow_wildcard = "*" in _origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_allowed_origins(),
-    allow_origin_regex=r"^https://.*\.vercel\.app$",
-    allow_credentials=True,
+    allow_origins=["*"] if _allow_wildcard else _origins,
+    allow_origin_regex=None if _allow_wildcard else r"^https://.*\.vercel\.app$",
+    allow_credentials=not _allow_wildcard,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -264,6 +265,17 @@ class EvaluationRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # Health & System Status Routes
 # ---------------------------------------------------------------------------
+@app.get("/")
+def root() -> dict:
+    return {
+        "service": "manuscriptlens-api",
+        "status": "ok",
+        "version": "2.0.0",
+        "health": "/api/health",
+        "docs": "/docs",
+    }
+
+
 @app.get("/api/health")
 def health() -> dict:
     return {"status": "ok", "service": "manuscriptlens-api", "version": "2.0.0"}
@@ -822,3 +834,10 @@ def compare_ocr(req: EvaluationRequest) -> dict:
         "correct_words": report.correct_words,
         "alignment": [asdict(step) for step in report.alignment],
     }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=port)

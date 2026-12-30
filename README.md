@@ -83,14 +83,43 @@ streamlit run app.py
 
 ## Cloud Deployment Guide
 
-### 1. Deploy the FastAPI ML Backend (Render / Railway / Docker)
+### 1. Deploy the FastAPI ML Backend on Render
 
-- **Render:** Connect this GitHub repo → Render detects `render.yaml` / `Dockerfile` → set env vars:
-  - `GROQ_API_KEY` *(optional; without it, LLM runs in honest fallback mode)*
-  - `GROQ_MODEL=llama-3.3-70b-versatile`
-  - `EMBEDDING_MODEL=sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
-  - `ALLOWED_ORIGINS=https://<your-vercel-domain>.vercel.app`
-- Copy the deployed backend HTTPS URL (e.g., `https://manuscriptlens-api.onrender.com`).
+> **Important:** Set Render **Root Directory** to blank (`.` — the repository root), **not** `backend`, because `backend/main.py` imports the shared `src/` package and `sample_data/` from the repository root.
+
+**Recommended — Docker Runtime (`render.yaml` / `Dockerfile`):**
+
+| Setting | Exact Value |
+| --- | --- |
+| **Runtime** | `Docker` |
+| **Root Directory** | *(leave blank / `.`)* |
+| **Dockerfile Path** | `./Dockerfile` |
+| **Health Check Path** | `/api/health` |
+| **Start Command** | *(handled by Dockerfile `CMD`: `uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}`)* |
+
+**Alternative — Native Python Runtime:**
+
+| Setting | Exact Value |
+| --- | --- |
+| **Runtime** | `Python 3` (set `PYTHON_VERSION=3.11.9`) |
+| **Root Directory** | *(leave blank / `.`)* |
+| **Build Command** | `pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt` |
+| **Start Command** | `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` |
+| **Health Check Path** | `/api/health` |
+
+**Environment Variables on Render:**
+
+| Variable | Required | Value / Notes |
+| --- | --- | --- |
+| `ALLOWED_ORIGINS` | Recommended | Your exact Vercel URL (e.g. `https://your-app.vercel.app`, comma-separated if multiple; trailing slashes are stripped automatically; `*.vercel.app` previews are allowed via regex). |
+| `GROQ_API_KEY` | Optional | Your Groq key from `console.groq.com/keys`. Without it, RAG retrieval still works in honest fallback mode. |
+| `GROQ_MODEL` | Optional | Default: `llama-3.3-70b-versatile` |
+| `EMBEDDING_MODEL` | Optional | Default: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` |
+| `USE_GPU` | Optional | `false` on CPU instances |
+| `PYTHON_VERSION` | Native Python only | `3.11.9` |
+
+*(Render sets `PORT` automatically at runtime; `backend/main.py` and `Dockerfile` both honor `$PORT`.)*
+Copy the deployed backend HTTPS URL (e.g., `https://manuscriptlens-api.onrender.com`).
 
 ### 2. Deploy the Next.js Frontend on Vercel
 
