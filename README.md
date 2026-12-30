@@ -95,8 +95,8 @@ streamlit run app.py
 ### 2. Deploy the Next.js Frontend on Vercel
 
 1. Import `https://github.com/SakshiKumari271/ManuscriptLens-AI` in Vercel.
-2. Root `vercel.json` builds `frontend/` automatically with Next.js (avoiding `PYTHON_ENTRYPOINT_NOT_FOUND`).
-   *(If you prefer, you can also set **Root Directory** = `frontend` in Vercel Project Settings — Framework Preset: Next.js.)*
+2. Root `vercel.json` builds `frontend/` using Next.js static export (`output: "export"` → `frontend/out`) with `"framework": null`, so deploying from the repository root works out of the box without triggering `PYTHON_ENTRYPOINT_NOT_FOUND` or `NEXT_NO_VERSION`.
+   *(Optional: if you set **Root Directory** = `frontend` in Vercel Project Settings, `frontend/vercel.json` handles the build identically.)*
 3. Add Environment Variable in Vercel:
    - `NEXT_PUBLIC_API_URL` = `https://<your-backend-url>`
 4. Deploy.
